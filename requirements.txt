@@ -1,0 +1,5 @@
+strands-agents
+botocore[crt]
+cfn-lint
+pyyaml
+pillow
