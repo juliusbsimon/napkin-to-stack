@@ -16,3 +16,8 @@ Formats: png, jpeg, gif, webp ("jpg" must be sent as "jpeg").
 ### Lambda log groups outlive the stack
 2026-11-30. Lambda creates `/aws/lambda/<function>` on first invoke, outside the stack, so
 teardown.py leaves it behind unless the template declares an AWS::Logs::LogGroup.
+
+### Previewed-only stacks are invisible to describe_stacks
+2026-11-30. A CREATE change set that is never executed leaves a stack in REVIEW_IN_PROGRESS.
+`describe_stacks` without a name does not list it and it has no tags yet, so teardown.py
+also finds these through `list_stacks` with that status filter and the `napkin-` prefix.
