@@ -1,13 +1,16 @@
 """Delete every stack tagged project=napkin-to-stack, plus undeployed napkin- previews.
+Files in those stacks' S3 buckets are deleted too.
 
     python teardown.py
 """
 import boto3
-from botocore.exceptions import WaiterError
+from botocore.exceptions import ClientError, WaiterError
 
 from napkin import PREFIX, PROFILE, REGION, TAGS
 
-cfn = boto3.Session(profile_name=PROFILE, region_name=REGION).client("cloudformation")
+session = boto3.Session(profile_name=PROFILE, region_name=REGION)
+cfn = session.client("cloudformation")
+s3 = session.resource("s3")
 tag = TAGS[0]
 
 stacks = [
@@ -28,9 +31,20 @@ if not stacks:
     print("Nothing to delete.")
 for name in stacks:
     print(f"Deleting {name} ...", end=" ", flush=True)
+    # CloudFormation cannot delete a bucket that still holds files, so empty them first.
+    for page in cfn.get_paginator("list_stack_resources").paginate(StackName=name):
+        for r in page["StackResourceSummaries"]:
+            if r["ResourceType"] == "AWS::S3::Bucket" and r.get("PhysicalResourceId"):
+                try:
+                    bucket = s3.Bucket(r["PhysicalResourceId"])
+                    bucket.object_versions.delete()
+                    bucket.objects.delete()
+                except ClientError as e:
+                    if e.response["Error"]["Code"] != "NoSuchBucket":
+                        raise
     cfn.delete_stack(StackName=name)
     try:
         cfn.get_waiter("stack_delete_complete").wait(StackName=name, WaiterConfig={"Delay": 5, "MaxAttempts": 120})
         print("deleted")
     except WaiterError:
-        print("FAILED - check the CloudFormation console (a non-empty S3 bucket blocks deletion)")
+        print("FAILED - check the CloudFormation console for the reason")

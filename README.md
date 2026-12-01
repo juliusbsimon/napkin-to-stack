@@ -52,7 +52,7 @@ One Strands agent (Claude on Amazon Bedrock, reading the image directly) with fi
 ## Files
 
 - `napkin.py`: the agent, tools, guardrails and command line.
-- `teardown.py`: deletes every stack this tool deployed.
+- `teardown.py`: deletes every stack this tool deployed, including any files in their S3 buckets.
 - `samples/`: two test sketches. `make_samples.py` redraws them.
 - `out/`: the generated templates.
 
