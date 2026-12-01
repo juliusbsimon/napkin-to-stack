@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Napkin to Stack</title>
+<meta name="description" content="A photo of a hand-drawn architecture sketch becomes a checked, previewed AWS stack. Built with Strands Agents on Amazon Bedrock.">
+<style>
+  :root { --canvas:#f1e9e6; --paper:#faf7ee; --ink:#282d5a; --text:#26262b; --muted:#6d6a72; --black:#17171a; --bad:#b8432e;
+          --hand:"Bradley Hand","Segoe Print","Comic Sans MS",cursive; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--canvas); color:var(--text); font:17px/1.55 -apple-system,"Segoe UI",system-ui,sans-serif; }
+  main { max-width:980px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font:700 46px/1 var(--hand); color:var(--ink); margin:0 0 8px; } h1 span { color:var(--bad); }
+  h2 { font:700 27px/1.1 var(--hand); color:var(--ink); margin:40px 0 12px; }
+  .lead { font-size:20px; margin:0 0 20px; max-width:720px; }
+  video, img { width:100%; display:block; border-radius:12px; border:2.5px solid var(--ink); background:#fff; }
+  video { box-shadow:6px 7px 0 rgba(40,45,90,.13); }
+  .note { color:var(--muted); font-size:14px; margin:8px 0 0; }
+  figure { margin:0 0 26px; } figcaption { margin-top:8px; } figcaption b { color:var(--ink); }
+  .pill { display:inline-block; background:var(--black); color:#fff; text-decoration:none; border-radius:999px; padding:11px 22px;
+          font-weight:600; margin-top:6px; }
+  ol { padding-left:22px; } li { margin-bottom:6px; }
+  .sketch { max-width:560px; }
+  code { font:15px ui-monospace,Menlo,monospace; background:#e8ded9; padding:1px 5px; border-radius:5px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Napkin <span>&rarr;</span> Stack</h1>
+  <p class="lead">Take a photo of a hand-drawn architecture sketch. A Strands agent on Amazon Bedrock writes the CloudFormation
+    template, checks it, shows you what it would create, and deploys it when you press Deploy.</p>
+
+  <video controls playsinline preload="metadata" poster="3-deployed.png" src="demo.mp4"></video>
+  <p class="note">35 seconds. The two waits on CloudFormation are sped up and labelled.</p>
+  <a class="pill" href="https://github.com/juliusbsimon/napkin-to-stack">View the code on GitHub</a>
+
+  <h2>It starts with a sketch</h2>
+  <img class="sketch" src="sketch.png" alt="Hand-drawn sketch: HTTP API, arrow labelled POST /notes, Lambda, arrow labelled save, DynamoDB">
+
+  <h2>Screenshots</h2>
+  <figure><img src="1-preview.png" alt="The preview card listing nine resources with Deploy and Not now buttons">
+    <figcaption><b>1. Checked and previewed.</b> The template passed all four checks. The change set lists every resource it
+      would create. Nothing is deployed yet.</figcaption></figure>
+  <figure><img src="2-deploying.png" alt="The deploying card showing resources switching from Working to Ready">
+    <figcaption><b>2. Deploying.</b> A person pressed Deploy. Each resource switches from Working to Ready as CloudFormation
+      creates it.</figcaption></figure>
+  <figure><img src="3-deployed.png" alt="The deployed card showing the API URL, table name and function name">
+    <figcaption><b>3. Live.</b> The stack outputs: the API URL, the table name and the function name.</figcaption></figure>
+
+  <h2>How it works</h2>
+  <ol>
+    <li>Claude reads the photo and lists the components, connections and its assumptions.</li>
+    <li><code>validate_template</code> checks the template four ways: allowed serverless resources, security and cost rules,
+      CloudFormation ValidateTemplate, and cfn-lint. The agent fixes errors and tries again, five attempts at most.</li>
+    <li><code>preview_stack</code> creates a change set. Nothing is deployed.</li>
+    <li><code>deploy_stack</code> runs only after a person presses Deploy for that exact change set.</li>
+  </ol>
+  <p class="note">AWS services: Amazon Bedrock, AWS CloudFormation, and in the stacks it builds: Lambda, API Gateway, DynamoDB,
+    S3, SQS, SNS and IAM.</p>
+</main>
+</body>
+</html>
