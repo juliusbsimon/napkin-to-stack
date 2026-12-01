@@ -4,6 +4,8 @@ Take a photo of a hand-drawn architecture sketch. A Strands agent reads it, writ
 CloudFormation template, checks it, shows you what it would create, and deploys it when
 you say yes.
 
+A 35-second demo is in [demo.mp4](demo.mp4). The waits on CloudFormation are sped up and labelled.
+
 ## Run the demo
 
 ```bash
