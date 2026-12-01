@@ -4,6 +4,7 @@ CloudFormation template -> a change-set preview -> a deployed stack.
     python napkin.py samples/api-lambda-dynamodb.png --name demo
 """
 import argparse
+import io
 import re
 import sys
 import time
@@ -13,6 +14,7 @@ import boto3
 import yaml
 from botocore.exceptions import ClientError, WaiterError
 from cfnlint.api import lint
+from PIL import Image, ImageOps
 from strands import Agent, tool
 from strands.models import BedrockModel
 
@@ -43,6 +45,22 @@ cfn = session.client("cloudformation")
 PENDING: dict[str, str] = {}   # stack name -> change set waiting for a decision
 APPROVED: set[str] = set()     # change sets the person said "y" to at the prompt
 ATTEMPTS = {"n": 0}            # failed validations for the current request
+LISTENERS: list = []           # the web app subscribes here to show live progress
+
+
+def emit(kind: str, **data) -> None:
+    for listener in LISTENERS:
+        listener(kind, data)
+
+
+def prepare_image(raw: bytes) -> tuple[str, bytes]:
+    """Turn any photo into a small upright JPEG. Phone photos are too big for Bedrock as-is,
+    and re-encoding also proves the upload really is an image."""
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+    img.thumbnail((1568, 1568))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=88)
+    return "jpeg", buf.getvalue()
 
 
 # ---- guardrails (code, not prompt) ------------------------------------------
@@ -148,6 +166,24 @@ def _failure_events(stack_name: str) -> str:
     return "\n".join(lines[:8]) or "No failure details found."
 
 
+def _wait_for_stack(name: str) -> str:
+    """Wait for a create or update to finish, reporting each resource as it goes."""
+    seen_working, start = False, time.time()
+    while True:
+        status = _stack(name)["StackStatus"]
+        emit("progress", stack=name, status=status, resources=[
+            {"id": r["LogicalResourceId"], "type": r["ResourceType"], "status": r["ResourceStatus"]}
+            for r in cfn.list_stack_resources(StackName=name)["StackResourceSummaries"]
+        ])
+        if status.endswith("IN_PROGRESS") and status != "REVIEW_IN_PROGRESS":
+            seen_working = True
+        elif status != "REVIEW_IN_PROGRESS" and (seen_working or time.time() - start > 30):
+            return status  # an update can still show the old status for a moment, hence the 30s
+        if time.time() - start > 900:
+            return status
+        time.sleep(3)
+
+
 # ---- tools ------------------------------------------------------------------
 @tool
 def validate_template(template_body: str) -> str:
@@ -160,6 +196,7 @@ def validate_template(template_body: str) -> str:
         template_body: The full template as YAML text.
     """
     problems = all_problems(template_body)
+    emit("validation", problems=problems, attempt=ATTEMPTS["n"] + 1, max=MAX_FIX_ATTEMPTS)
     if not problems:
         return "VALID"
     ATTEMPTS["n"] += 1
@@ -206,6 +243,9 @@ def preview_stack(stack_name: str, template_body: str) -> str:
 
     changes = cfn.describe_change_set(StackName=name, ChangeSetName=cs_name)["Changes"]
     PENDING[name] = cs_name
+    emit("preview", stack=name, is_new=is_new, path=f"out/{name}.yaml", template=template_body,
+         changes=[{"action": c["ResourceChange"]["Action"], "id": c["ResourceChange"]["LogicalResourceId"],
+                   "type": c["ResourceChange"]["ResourceType"]} for c in changes])
     lines = [
         f"- {c['ResourceChange']['Action']}: {c['ResourceChange']['LogicalResourceId']} ({c['ResourceChange']['ResourceType']})"
         for c in changes
@@ -229,18 +269,17 @@ def deploy_stack(stack_name: str) -> str:
     if cs_name not in APPROVED:
         return ("Refused: the user has not confirmed. The program will ask them "
                 "'Deploy? [y/N]' when you finish your reply. Do not call this again until they say yes.")
-    is_new = _stack(name)["StackStatus"] == "REVIEW_IN_PROGRESS"
     cfn.execute_change_set(StackName=name, ChangeSetName=cs_name)
     PENDING.pop(name, None)
-    try:
-        cfn.get_waiter("stack_create_complete" if is_new else "stack_update_complete").wait(
-            StackName=name, WaiterConfig={"Delay": 5, "MaxAttempts": 120}
-        )
-    except WaiterError:
-        return f"Deploy FAILED. Status: {_stack(name)['StackStatus']}\n{_failure_events(name)}"
+    status = _wait_for_stack(name)
+    ok = status in ("CREATE_COMPLETE", "UPDATE_COMPLETE")
     stack = _stack(name)
+    emit("deployed", ok=ok, stack=name, status=status,
+         outputs=[{"key": o["OutputKey"], "value": o["OutputValue"]} for o in stack.get("Outputs", [])])
+    if not ok:
+        return f"Deploy FAILED. Status: {status}\n{_failure_events(name)}"
     outputs = "\n".join(f"- {o['OutputKey']}: {o['OutputValue']}" for o in stack.get("Outputs", []))
-    return f"Deployed. Status: {stack['StackStatus']}\nOutputs:\n{outputs or '- (none)'}"
+    return f"Deployed. Status: {status}\nOutputs:\n{outputs or '- (none)'}"
 
 
 @tool
@@ -311,11 +350,12 @@ Rules:
 """
 
 
-def build_agent() -> Agent:
+def build_agent(**kwargs) -> Agent:
     return Agent(
         model=BedrockModel(boto_session=session, model_id=MODEL_ID, max_tokens=8000),
         system_prompt=SYSTEM_PROMPT,
         tools=[validate_template, preview_stack, deploy_stack, stack_status, delete_stack],
+        **kwargs,
     )
 
 
@@ -342,15 +382,16 @@ def main() -> None:
     sketch = Path(args.sketch)
     if not sketch.is_file():
         sys.exit(f"No such file: {sketch}")
-    fmt = {"jpg": "jpeg"}.get(sketch.suffix.lower().lstrip("."), sketch.suffix.lower().lstrip("."))
-    if fmt not in ("png", "jpeg", "gif", "webp"):
-        sys.exit("The sketch must be a png, jpg, gif or webp image.")
+    try:
+        fmt, image = prepare_image(sketch.read_bytes())
+    except Exception:
+        sys.exit("The sketch must be an image: png, jpg, gif or webp.")
     name = safe_name(args.name)
 
     agent = build_agent()
     print(f"Reading {sketch} -> stack {name} ({REGION})\n")
     agent([
-        {"image": {"format": fmt, "source": {"bytes": sketch.read_bytes()}}},
+        {"image": {"format": fmt, "source": {"bytes": image}}},
         {"text": f"Here is my architecture sketch. Build it as the stack named {name}."},
     ])
     ask_to_deploy(agent, name)

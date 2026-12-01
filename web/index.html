@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Napkin to Stack</title>
+<style>
+  :root {
+    --canvas: #f1e9e6; --surface: #fbf8f5; --paper: #faf7ee; --ink: #282d5a; --text: #26262b;
+    --muted: #6d6a72; --line: #d9cfca; --black: #17171a; --good: #2b7a57; --bad: #b8432e;
+    --warn: #a56a00; --hand: "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive;
+    --wobble: 255px 18px 225px 18px / 18px 225px 18px 255px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--canvas); color: var(--text);
+         font: 15px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; align-items: baseline; gap: 14px; padding: 18px 28px 6px; flex-wrap: wrap; }
+  h1 { font: 700 34px/1 var(--hand); color: var(--ink); margin: 0; }
+  h1 span { color: var(--bad); }
+  header p { margin: 0; color: var(--muted); }
+  main { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 24px; padding: 16px 28px 28px;
+         max-width: 1320px; }
+  h2 { font: 700 22px/1.1 var(--hand); color: var(--ink); margin: 0 0 12px; }
+  .left { position: sticky; top: 16px; align-self: start; }
+  .napkin { background: var(--paper); border: 2.5px solid var(--ink); border-radius: var(--wobble);
+            padding: 18px; box-shadow: 5px 6px 0 rgba(40,45,90,.13); }
+  .drop { display: grid; place-items: center; text-align: center; min-height: 190px; padding: 14px;
+          border: 2px dashed var(--ink); border-radius: 14px; color: var(--ink); cursor: pointer; }
+  .drop.over { background: #efe7d2; }
+  .drop strong { font: 700 21px var(--hand); display: block; }
+  .drop small { color: var(--muted); }
+  .drop img { max-width: 100%; max-height: 300px; border-radius: 8px; display: block; }
+  .samples { display: flex; gap: 10px; margin-top: 12px; }
+  .samples button { flex: 1; padding: 5px; background: #fff; border: 1.5px solid var(--line); border-radius: 10px;
+                    cursor: pointer; }
+  .samples button:hover { border-color: var(--ink); }
+  .samples img { width: 100%; display: block; border-radius: 6px; }
+  .label { font-size: 13px; color: var(--muted); margin: 14px 0 5px; display: block; }
+  .name { display: flex; align-items: center; border: 1.5px solid var(--line); border-radius: 10px;
+          background: #fff; overflow: hidden; }
+  .name span { padding: 8px 4px 8px 11px; color: var(--muted); font-family: ui-monospace, Menlo, monospace; }
+  .name input { flex: 1; border: 0; padding: 8px 10px 8px 0; font: 15px ui-monospace, Menlo, monospace;
+                outline: none; min-width: 0; background: transparent; }
+  .pill { background: var(--black); color: #fff; border: 0; border-radius: 999px; padding: 11px 22px;
+          font: 600 15px inherit; cursor: pointer; }
+  .pill:disabled { opacity: .35; cursor: not-allowed; }
+  .pill.ghost { background: transparent; color: var(--black); border: 1.5px solid var(--black); }
+  #build { width: 100%; margin-top: 14px; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 12px; }
+
+  .right { min-width: 0; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  #status { font-size: 13px; padding: 4px 12px; border-radius: 999px; background: #e6dcd7; color: var(--muted);
+            display: inline-flex; align-items: center; gap: 7px; }
+  #status.busy { background: var(--ink); color: #fff; }
+  #status.busy::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 2px solid #fff;
+                         border-right-color: transparent; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #feed { display: flex; flex-direction: column; gap: 12px; min-height: 300px; padding-bottom: 12px; }
+  .empty { color: var(--muted); border: 2px dashed var(--line); border-radius: 14px; padding: 44px 20px;
+           text-align: center; }
+  .msg { background: var(--surface); border-radius: 14px; padding: 12px 16px; max-width: 880px;
+         overflow-wrap: anywhere; }
+  .msg p { margin: 0 0 8px; } .msg p:last-child, .msg ul:last-child { margin-bottom: 0; }
+  .msg ul, .msg ol { margin: 0 0 8px; padding-left: 20px; }
+  .msg code, .card code { font: 13px ui-monospace, Menlo, monospace; background: #ece3de; padding: 1px 5px;
+                          border-radius: 5px; }
+  .msg pre, .card pre { background: #23233a; color: #f3efe9; padding: 12px; border-radius: 10px; overflow-x: auto;
+                        font: 12.5px/1.45 ui-monospace, Menlo, monospace; margin: 8px 0; }
+  .msg pre code { background: none; padding: 0; color: inherit; }
+  .msg table { border-collapse: collapse; margin: 6px 0; font-size: 14px; display: block; overflow-x: auto; }
+  .msg th, .msg td { border-bottom: 1px solid var(--line); padding: 5px 10px 5px 0; text-align: left;
+                     vertical-align: top; }
+  .user { align-self: flex-end; background: var(--black); color: #fff; border-radius: 16px 16px 4px 16px;
+          padding: 9px 15px; max-width: 640px; overflow-wrap: anywhere; }
+  .step { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; padding-left: 4px; }
+  .step::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+  .card { background: #fff; border: 2px solid var(--ink); border-radius: 14px; padding: 14px 16px; max-width: 880px; }
+  .card h3 { margin: 0 0 8px; font-size: 15px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .card.good { border-color: var(--good); } .card.bad { border-color: var(--bad); }
+  .card ul { list-style: none; margin: 0; padding: 0; }
+  .card li { display: flex; gap: 9px; align-items: baseline; padding: 4px 0; border-top: 1px solid #f0e9e5; }
+  .card li:first-child { border-top: 0; }
+  .mark { flex: none; width: 17px; text-align: center; font-weight: 700; }
+  .good .mark, .mark.ok { color: var(--good); } .bad .mark, .mark.no { color: var(--bad); }
+  .tag { flex: none; font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 999px;
+         background: #e2f1ea; color: var(--good); min-width: 62px; text-align: center; }
+  .tag.Modify { background: #fbefd2; color: var(--warn); } .tag.Remove { background: #f8e0db; color: var(--bad); }
+  .tag.work { background: #e3e4f3; color: var(--ink); } .tag.fail { background: #f8e0db; color: var(--bad); }
+  .res b { font-weight: 600; } .res small { color: var(--muted); margin-left: auto; text-align: right;
+         font: 12px ui-monospace, Menlo, monospace; }
+  .sub { color: var(--muted); font-size: 13px; font-weight: 400; }
+  .actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+  details { margin-top: 10px; } summary { cursor: pointer; color: var(--ink); font-size: 14px; }
+  .out { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 12px; align-items: center; }
+  .out span { color: var(--muted); font-size: 13px; }
+  .out code { overflow-wrap: anywhere; }
+  .copy { border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 2px 9px; cursor: pointer;
+          font-size: 12px; }
+  .note { color: var(--muted); font-size: 14px; padding-left: 4px; }
+  .error { background: #f8e0db; color: #7d2415; border-radius: 12px; padding: 10px 14px; max-width: 880px;
+           overflow-wrap: anywhere; }
+  form#chat { position: sticky; bottom: 0; display: flex; gap: 10px; padding: 12px 0 4px;
+              background: linear-gradient(transparent, var(--canvas) 30%); }
+  #chat input { flex: 1; min-width: 0; padding: 12px 16px; border-radius: 999px; border: 1.5px solid var(--line);
+                font: inherit; background: #fff; outline: none; }
+  #chat input:focus, .name:focus-within { border-color: var(--ink); }
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; padding: 12px 16px 20px; } header { padding: 14px 16px 4px; }
+    .left { position: static; } .res small { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Napkin <span>&rarr;</span> Stack</h1>
+  <p>Draw your architecture. Get a checked, previewed AWS stack.</p>
+</header>
+<main>
+  <section class="left">
+    <div class="napkin">
+      <h2>1. The napkin</h2>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/*" hidden>
+        <div id="dropinner"><strong>Drop a photo of your sketch</strong><small>or click to choose a JPG or PNG</small></div>
+      </label>
+      <span class="label">Or try a sample sketch</span>
+      <div class="samples">
+        <button type="button" data-sample="api-lambda-dynamodb.png" title="Notes app: API, Lambda, DynamoDB">
+          <img src="/samples/api-lambda-dynamodb.png" alt="Sketch: HTTP API to Lambda to DynamoDB"></button>
+        <button type="button" data-sample="topic-queue-lambda-bucket.png" title="Order pipeline: SNS, SQS, Lambda, S3">
+          <img src="/samples/topic-queue-lambda-bucket.png" alt="Sketch: SNS topic to SQS queue to Lambda to S3 bucket"></button>
+      </div>
+      <label class="label" for="name">Stack name</label>
+      <div class="name"><span>napkin-</span><input id="name" value="demo" maxlength="40" spellcheck="false"></div>
+      <button class="pill" id="build" disabled>Build it</button>
+      <p class="hint">Nothing is deployed until you press Deploy. Only serverless resources are allowed.</p>
+    </div>
+  </section>
+
+  <section class="right">
+    <div class="bar"><h2>2. The stack</h2><span id="status">Waiting for a sketch</span></div>
+    <div id="feed"><div class="empty" id="empty">Pick a sketch on the left and press <b>Build it</b>.<br>
+      The agent reads it, writes a CloudFormation template, checks it and shows you what it would create.</div></div>
+    <form id="chat">
+      <input id="say" placeholder="Ask for a change, e.g. add a queue between the API and the function" disabled autocomplete="off">
+      <button class="pill" id="send" disabled>Send</button>
+    </form>
+  </section>
+</main>
+
+<script>
+const TOKEN = "__TOKEN__";
+const $ = id => document.getElementById(id);
+const feed = $("feed");
+let since = 0, busy = false, started = false, pendingImage = null, pendingSample = null;
+let bubble = null, bubbleText = "", progressCard = null, previewCard = null;
+
+const TYPES = {
+  "AWS::S3::Bucket": "S3 bucket", "AWS::S3::BucketPolicy": "Bucket policy", "AWS::DynamoDB::Table": "DynamoDB table",
+  "AWS::Lambda::Function": "Lambda function", "AWS::Lambda::Permission": "Invoke permission",
+  "AWS::Lambda::EventSourceMapping": "Lambda trigger", "AWS::SQS::Queue": "SQS queue",
+  "AWS::SQS::QueuePolicy": "Queue policy", "AWS::SNS::Topic": "SNS topic", "AWS::SNS::Subscription": "SNS subscription",
+  "AWS::SNS::TopicPolicy": "Topic policy", "AWS::ApiGatewayV2::Api": "HTTP API", "AWS::ApiGatewayV2::Stage": "API stage",
+  "AWS::ApiGatewayV2::Integration": "API integration", "AWS::ApiGatewayV2::Route": "API route",
+  "AWS::IAM::Role": "IAM role", "AWS::IAM::Policy": "IAM policy", "AWS::Logs::LogGroup": "Log group",
+};
+const STEPS = { validate_template: "Checking the template", preview_stack: "Creating a preview (change set)",
+  deploy_stack: "Deploying", stack_status: "Checking the stack", delete_stack: "Deleting the stack" };
+const CHECKS = ["Allowed resource types only", "Security and cost rules", "CloudFormation ValidateTemplate", "cfn-lint"];
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const inline = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+
+function markdown(src) {            // small and safe: everything is escaped before any tag is added
+  const out = []; let list = null, table = null, code = null;
+  const close = () => { if (list) { out.push(`</${list}>`); list = null; } if (table) { out.push("</table>"); table = null; } };
+  for (const line of src.split("\n")) {
+    if (line.trim().startsWith("```")) { if (code === null) { close(); code = []; } else { out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`); code = null; } continue; }
+    if (code !== null) { code.push(line); continue; }
+    const t = line.trim();
+    if (/^\|.*\|$/.test(t)) {
+      if (/^\|[\s:|-]+\|$/.test(t)) continue;
+      const cells = t.slice(1, -1).split("|").map(c => inline(c.trim()));
+      if (!table) { close(); table = true; out.push("<table><tr>" + cells.map(c => `<th>${c}</th>`).join("") + "</tr>"); }
+      else out.push("<tr>" + cells.map(c => `<td>${c}</td>`).join("") + "</tr>");
+      continue;
+    }
+    const li = t.match(/^(?:[-*]|(\d+)\.)\s+(.*)/);
+    if (li) { const kind = li[1] ? "ol" : "ul"; if (list !== kind) { close(); list = kind; out.push(`<${kind}>`); } out.push(`<li>${inline(li[2])}</li>`); continue; }
+    close();
+    const h = t.match(/^#{1,4}\s+(.*)/);
+    if (h) out.push(`<p><b>${inline(h[1])}</b></p>`); else if (t) out.push(`<p>${inline(t)}</p>`);
+  }
+  if (code !== null) out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`);
+  close();
+  return out.join("");
+}
+
+function el(cls, html) { const d = document.createElement("div"); d.className = cls; d.innerHTML = html; feed.appendChild(d); bubble = null; return d; }
+function scroll() { window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }); }
+function setBusy(b, label) {
+  busy = b;
+  $("status").className = b ? "busy" : "";
+  $("status").textContent = label || (b ? "Working" : started ? "Ready" : "Waiting for a sketch");
+  $("say").disabled = $("send").disabled = b || !started;
+  $("build").disabled = b || !(pendingImage || pendingSample);
+  document.querySelectorAll(".actions .pill").forEach(x => x.disabled = b || x.dataset.used === "1");
+}
+
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Token": TOKEN }, body: JSON.stringify(body) });
+  if (!r.ok) { const e = await r.json().catch(() => ({})); el("error", esc(e.error || "Something went wrong.")); scroll(); return false; }
+  return true;
+}
+
+function show(e) {
+  if (e.kind === "reset") { feed.innerHTML = ""; started = true; previewCard = progressCard = null; el("note", `Stack <code>${esc(e.stack)}</code> in ${esc(e.region)}`); }
+  else if (e.kind === "text") {
+    if (!bubble) { bubble = document.createElement("div"); bubble.className = "msg"; feed.appendChild(bubble); bubbleText = ""; }
+    bubbleText += e.text; bubble.innerHTML = markdown(bubbleText);
+  }
+  else if (e.kind === "user") el("user", esc(e.text));
+  else if (e.kind === "note") el("note", esc(e.text));
+  else if (e.kind === "error") el("error", esc(e.message));
+  else if (e.kind === "tool") { el("step", esc(STEPS[e.name] || e.name)); setBusy(true, STEPS[e.name] || "Working"); if (e.name === "deploy_stack") progressCard = null; }
+  else if (e.kind === "validation") {
+    if (e.problems.length) el("card bad", `<h3>Check failed <span class="sub">attempt ${e.attempt} of ${e.max}. The agent is fixing it.</span></h3><ul>` +
+      e.problems.map(p => `<li><span class="mark">&times;</span><span>${esc(p)}</span></li>`).join("") + "</ul>");
+    else el("card good", `<h3>All checks passed</h3><ul>` + CHECKS.map(c => `<li><span class="mark">&check;</span><span>${c}</span></li>`).join("") + "</ul>");
+  }
+  else if (e.kind === "preview") {
+    if (previewCard) previewCard.querySelectorAll(".pill").forEach(x => { x.dataset.used = "1"; x.disabled = true; });
+    previewCard = el("card", `<h3>Preview of <code>${esc(e.stack)}</code> <span class="sub">${e.is_new ? "new stack" : "update to the live stack"}, ${e.changes.length} change${e.changes.length === 1 ? "" : "s"}. Nothing is deployed yet.</span></h3><ul>` +
+      e.changes.map(c => `<li class="res"><span class="tag ${esc(c.action)}">${esc(c.action)}</span><b>${esc(TYPES[c.type] || c.type)}</b><small>${esc(c.id)}</small></li>`).join("") +
+      `</ul><div class="actions"><button class="pill" data-deploy="1">Deploy</button><button class="pill ghost" data-deploy="0">Not now</button></div>` +
+      `<details><summary>View the template (${esc(e.path)})</summary><pre>${esc(e.template)}</pre></details>`);
+  }
+  else if (e.kind === "progress") {
+    const done = e.resources.filter(r => r.status.endsWith("_COMPLETE")).length;
+    const html = `<h3>Deploying <span class="sub">${done} of ${e.resources.length} resources ready</span></h3><ul>` +
+      e.resources.map(r => { const s = r.status.endsWith("FAILED") ? ["fail", "Failed"] : r.status.endsWith("IN_PROGRESS") ? ["work", "Working"] : ["", "Ready"];
+        return `<li class="res"><span class="tag ${s[0]}">${s[1]}</span><b>${esc(TYPES[r.type] || r.type)}</b><small>${esc(r.id)}</small></li>`; }).join("") + "</ul>";
+    if (progressCard) progressCard.innerHTML = html; else progressCard = el("card", html);
+  }
+  else if (e.kind === "deployed") {
+    if (progressCard) { progressCard.remove(); progressCard = null; }
+    if (!e.ok) el("card bad", `<h3>Deploy failed <span class="sub">${esc(e.status)}</span></h3>`);
+    else el("card good", `<h3>Deployed <span class="sub">${esc(e.stack)} is live</span></h3><div class="out">` +
+      (e.outputs.length ? e.outputs.map(o => `<span>${esc(o.key)}</span><code>${esc(o.value)}</code><button class="copy" data-copy="${esc(o.value)}">Copy</button>`).join("") : "<span>No outputs</span>") + "</div>");
+  }
+  else if (e.kind === "status") { bubble = null; setBusy(e.busy); }
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/events?since=" + since); const data = await r.json();
+    if (data.events.length) { data.events.forEach(show); since = data.events[data.events.length - 1].id; scroll(); }
+    if (data.busy !== busy) setBusy(data.busy);
+  } catch (e) { /* the server may be restarting */ }
+  setTimeout(poll, 400);
+}
+
+function choose(src, image, sample) {
+  pendingImage = image; pendingSample = sample;
+  $("dropinner").innerHTML = `<img alt="Your sketch" src="${src}">`;
+  setBusy(busy);
+}
+$("file").addEventListener("change", e => readFile(e.target.files[0]));
+function readFile(f) {
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => choose(reader.result, String(reader.result).split(",")[1], null);
+  reader.readAsDataURL(f);
+}
+const drop = $("drop");
+["dragover", "dragenter"].forEach(n => drop.addEventListener(n, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(n => drop.addEventListener(n, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => readFile(e.dataTransfer.files[0]));
+document.querySelectorAll("[data-sample]").forEach(b => b.addEventListener("click", () => choose("/samples/" + b.dataset.sample, null, b.dataset.sample)));
+
+$("build").addEventListener("click", () => {
+  if (started && !confirm("Start again with this sketch? The conversation so far is cleared.")) return;
+  post("/api/start", { name: $("name").value, image: pendingImage, sample: pendingSample });
+});
+$("chat").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = $("say").value.trim(); if (!text || busy) return;
+  if (await post("/api/chat", { text })) $("say").value = "";
+});
+feed.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.copy !== undefined) { navigator.clipboard.writeText(b.dataset.copy).then(() => { b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy", 1200); }); return; }
+  if (b.dataset.deploy !== undefined && !busy) {
+    b.closest(".actions").querySelectorAll(".pill").forEach(x => { x.dataset.used = "1"; x.disabled = true; });
+    post("/api/deploy", { approve: b.dataset.deploy === "1" });
+  }
+});
+poll();
+</script>
+</body>
+</html>

@@ -22,3 +22,12 @@ also finds these through `list_stacks` with that status filter and the `napkin-`
 2026-11-30. CloudFormation leaves the stack in DELETE_FAILED when one of its S3 buckets holds
 objects. teardown.py empties each stack's buckets (objects and versions) before deleting.
 The agent's `delete_stack` tool does not empty buckets; it reports the failure instead.
+
+### Phone photos must be shrunk before Bedrock
+2026-11-30. Bedrock rejects images over about 3.75 MB. `prepare_image` in napkin.py turns every
+upload into an upright JPEG no larger than 1568px, for both the command line and the web app.
+
+### Streaming a Strands agent into a page
+2026-11-30. `Agent(callback_handler=fn)`: `fn(**kw)` gets text in `kw["data"]` and tool starts in
+`kw["current_tool_use"]` (repeated while the input streams, so dedupe on `toolUseId`). app.py
+runs the agent in a thread and the page polls `/api/events`.
